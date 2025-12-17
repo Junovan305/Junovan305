@@ -1,0 +1,139 @@
+const express = require("express");
+const bodyParser = require("body-parser");
+const twilio = require("twilio");
+
+const app = express();
+app.use(bodyParser.urlencoded({ extended: false }));
+
+// ================== SESSION STORE (simple, works) ==================
+const sessions = {};
+
+// ================== HELPER ==================
+function getSession(from) {
+  if (!sessions[from]) {
+    sessions[from] = {
+      step: 0,
+      experience: null,
+      capital: null,
+      risk: null
+    };
+  }
+  return sessions[from];
+}
+
+// ================== WHATSAPP BOT ==================
+app.post("/whatsapp", (req, res) => {
+  const from = req.body.From;
+  const msg = (req.body.Body || "").trim().toLowerCase();
+
+  const session = getSession(from);
+  const twiml = new twilio.twiml.MessagingResponse();
+
+  // STEP 0 – INTRO
+  if (session.step === 0) {
+    twiml.message(
+      "🌪️ Hurricane EA\n\nBefore I send details, quick question:\n\n1️⃣ Are you new to Forex?\n2️⃣ Some experience\n3️⃣ Experienced trader\n\nReply with 1, 2 or 3"
+    );
+    session.step = 1;
+  }
+
+  // STEP 1 – EXPERIENCE
+  else if (session.step === 1) {
+    if (!["1", "2", "3"].includes(msg)) {
+      twiml.message("Reply with 1, 2 or 3 only.");
+    } else {
+      session.experience = msg;
+      twiml.message(
+        "💰 What trading capital are you planning to use?\n\n1️⃣ Under $100\n2️⃣ $100 – $500\n3️⃣ $500+\n\nReply 1, 2 or 3"
+      );
+      session.step = 2;
+    }
+  }
+
+  // STEP 2 – CAPITAL
+  else if (session.step === 2) {
+    if (!["1", "2", "3"].includes(msg)) {
+      twiml.message("Reply with 1, 2 or 3 only.");
+    } else {
+      session.capital = msg;
+      twiml.message(
+        "⚠️ Risk preference?\n\n1️⃣ Low (safe)\n2️⃣ Medium\n3️⃣ High (aggressive)\n\nReply 1, 2 or 3"
+      );
+      session.step = 3;
+    }
+  }
+
+  // STEP 3 – QUALIFICATION
+  else if (session.step === 3) {
+    if (!["1", "2", "3"].includes(msg)) {
+      twiml.message("Reply with 1, 2 or 3 only.");
+    } else {
+      session.risk = msg;
+      session.step = 4;
+
+      // QUALIFY LEAD
+      const qualified =
+        session.capital !== "1" && session.risk !== "1";
+
+      if (qualified) {
+        twiml.message(
+          "✅ You qualify for Hurricane EA.\n\n" +
+          "This is an automated trading robot with:\n" +
+          "• Controlled risk\n" +
+          "• Works on MT5\n" +
+          "• Monthly license model\n\n" +
+          "Type YES to get pricing & setup steps."
+        );
+      } else {
+        twiml.message(
+          "⚠️ Hurricane EA may not be ideal for your current setup.\n\n" +
+          "I recommend education first or increasing capital.\n\n" +
+          "Type HELP if you want guidance."
+        );
+      }
+    }
+  }
+
+  // STEP 4 – FINAL CTA
+  else if (session.step === 4) {
+    if (msg === "yes") {
+      twiml.message(
+        "🔥 Hurricane EA Access\n\n" +
+        "• License: Monthly\n" +
+        "• One account per license\n" +
+        "• Works on ICMarkets / Exness\n\n" +
+        "👉 Setup & payment handled on WhatsApp\n\n" +
+        "Type PAY to continue."
+      );
+    } else if (msg === "pay") {
+      twiml.message(
+        "💳 Final Step\n\n" +
+        "A human agent will assist you with:\n" +
+        "• Payment\n" +
+        "• Installation\n" +
+        "• Settings\n\n" +
+        "📩 Please wait…"
+      );
+    } else {
+      twiml.message("Reply YES or PAY to continue.");
+    }
+  }
+
+  res.type("text/xml");
+  res.send(twiml.toString());
+});
+
+// ================== STATUS CALLBACK ==================
+app.post("/status", (req, res) => {
+  console.log("STATUS UPDATE:", {
+    to: req.body.To,
+    status: req.body.MessageStatus,
+    error: req.body.ErrorMessage || null
+  });
+  res.sendStatus(200);
+});
+
+// ================== SERVER ==================
+app.listen(3000, () => {
+  console.log("✅ Hurricane EA WhatsApp Bot running on port 3000");
+});
